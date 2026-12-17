@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>AI Fact Checker</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --page: #0f1b2d;
+      --panel: #16263d;
+      --border: #26395a;
+      --text: #e8edf5;
+      --muted: #8ea2c0;
+      --highlight: #ffc857;
+      --highlight-text: #1c1500;
+      --true-bg: #16452f;
+      --true-text: #7ee0a8;
+      --false-bg: #4a1c24;
+      --false-text: #ff9aa8;
+      --partial-bg: #4a3510;
+      --partial-text: #ffc857;
+      --unknown-bg: #26395a;
+      --unknown-text: #c3cddd;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      margin: 0;
+      background: var(--page);
+      color: var(--text);
+      font: 16px/1.7 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow-x: hidden;
+    }
+
+    button, input, textarea { font: inherit; }
+    button, a, input, textarea { outline-offset: 3px; }
+    button:focus-visible, a:focus-visible, input:focus-visible,
+    textarea:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--highlight);
+    }
+
+    .page { width: min(1120px, 100%); margin: 0 auto; padding: 24px; }
+    h1 { margin: 0; color: var(--text); font-size: clamp(30px, 4vw, 40px); line-height: 1.2; }
+    .subtitle { margin: 8px 0 20px; color: var(--muted); }
+    h2 { margin: 20px 0 8px; font-size: 19px; }
+    .panel {
+      min-width: 0;
+      margin: 0 0 14px;
+      padding: 18px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    .field-label, .panel-kicker { display: block; margin-bottom: 7px; color: var(--muted); font-size: 13px; }
+    textarea, input[type="url"], input[type="password"] {
+      width: 100%;
+      color: var(--text);
+      background: #101f34;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+    }
+    textarea { min-height: 150px; padding: 12px; line-height: 1.7; resize: vertical; }
+    input[type="url"], input[type="password"] { min-height: 42px; padding: 8px 10px; }
+    input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+    .upload { display: block; margin: 12px 0; color: var(--muted); font-size: 13px; }
+    .upload input { display: block; width: 100%; margin-top: 6px; color: var(--text); }
+    .upload input::file-selector-button {
+      padding: 6px 10px;
+      color: var(--text);
+      background: var(--border);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .connection-settings { margin: 12px 0 16px; }
+    .connection-settings summary { width: fit-content; color: var(--muted); cursor: pointer; font-size: 13px; }
+    .connection-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+    .connection-grid label { color: var(--muted); font-size: 13px; }
+    .connection-grid input { display: block; margin-top: 5px; }
+    .hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+
+    .primary, .secondary, .tab {
+      min-height: 42px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .primary {
+      width: 100%;
+      min-height: 48px;
+      color: var(--highlight-text);
+      background: var(--highlight);
+      border: 1px solid var(--highlight);
+      font-weight: 700;
+    }
+    .primary:hover { background: #ffd475; border-color: #ffd475; }
+    .secondary {
+      color: var(--text);
+      background: transparent;
+      border: 1px solid var(--border);
+    }
+    .secondary:hover, .tab:hover { background: var(--border); }
+    .message { margin: 12px 0; color: var(--false-text); }
+    .message:empty { display: none; }
+
+    .process { margin-top: 14px; }
+    .process[hidden], .results[hidden] { display: none; }
+    .process-title { margin: 0 0 7px; font-weight: 600; }
+    .process-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; color: var(--muted); }
+    .process-list li::before { content: "○"; display: inline-block; width: 24px; color: var(--highlight); }
+    .process-list li.done { color: var(--text); }
+    .process-list li.done::before { content: "✓"; color: var(--true-text); }
+
+    .summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .metric { min-width: 0; }
+    .metric-label { display: block; color: var(--muted); font-size: 12px; }
+    .metric-value { display: block; color: var(--text); font-size: 20px; font-weight: 700; }
+
+    .result-card { margin: 0 0 14px; }
+    .result-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 12px; }
+    .result-panel { min-width: 0; min-height: 100%; margin: 0; }
+    .claim-copy { margin: 0 0 12px; color: var(--text); font-size: 21px; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .verdict-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+    .verdict-true { color: var(--true-text); background: var(--true-bg); }
+    .verdict-false { color: var(--false-text); background: var(--false-bg); }
+    .verdict-partial { color: var(--partial-text); background: var(--partial-bg); }
+    .verdict-unknown { color: var(--unknown-text); background: var(--unknown-bg); }
+    .confidence-bar { display: block; width: 100%; height: 6px; margin: 14px 0 3px; appearance: none; border: 0; border-radius: 999px; background: var(--border); }
+    .confidence-bar::-webkit-progress-bar { border-radius: 999px; background: var(--border); }
+    .confidence-true::-webkit-progress-value { background: var(--true-text); }
+    .confidence-false::-webkit-progress-value { background: var(--false-text); }
+    .confidence-partial::-webkit-progress-value { background: var(--highlight); }
+    .confidence-unknown::-webkit-progress-value { background: var(--unknown-text); }
+    .confidence-true::-moz-progress-bar { background: var(--true-text); }
+    .confidence-false::-moz-progress-bar { background: var(--false-text); }
+    .confidence-partial::-moz-progress-bar { background: var(--highlight); }
+    .confidence-unknown::-moz-progress-bar { background: var(--unknown-text); }
+    .confidence-label, .insufficient { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+    .reasoning { margin: 12px 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .protection-list { display: grid; gap: 3px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; }
+    .protection-ok { color: var(--true-text); }
+    .protection-fail { color: var(--false-text); }
+    .hallucination-warning { margin: 0 0 12px; padding: 10px 14px; color: var(--partial-text); background: var(--partial-bg); border-left: 3px solid var(--highlight); border-radius: 7px; }
+    .original-verdict { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+
+    .source-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+    .tab { min-height: 34px; padding: 3px 9px; color: var(--muted); background: transparent; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; }
+    .tab[aria-selected="true"] { color: var(--text); background: var(--border); }
+    .source-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 3px 0 12px; }
+    .source-name { color: var(--text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+    .source-url { margin-top: 2px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .source-copy { color: var(--text); font: 15px/1.7 Georgia, "Times New Roman", serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .source-copy mark { padding: 1px 2px; color: #1c1500; background: #ffc857; border-radius: 3px; }
+    .stance-badge { flex: 0 0 auto; padding: 1px 7px; color: var(--false-text); background: var(--false-bg); border-radius: 999px; font-size: 11px; }
+    .full-source-link { display: inline-block; margin-top: 12px; color: var(--highlight); font-size: 13px; text-decoration: underline; overflow-wrap: anywhere; }
+    .source-empty { color: var(--muted); font-size: 14px; }
+    .download-row { margin-top: 4px; }
+    .footer-warning { margin-top: 20px; padding-top: 12px; color: var(--muted); border-top: 1px solid var(--border); font-size: 13px; }
+
+    @media (max-width: 700px) {
+      .page { padding: 16px 12px 20px; }
+      .connection-grid { grid-template-columns: minmax(0, 1fr); }
+      .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .result-layout { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <h1>AI Fact Checker</h1>
+      <p class="subtitle">Da'voni manbalar bilan solishtiring, har bir xulosa iqtibos bilan beriladi.</p>
+    </header>
+
+    <section class="panel" aria-labelledby="input-title">
+      <h2 id="input-title">Tekshiriladigan matn</h2>
+      <form id="check-form">
+        <label class="field-label" for="claim-text">Xabar yoki da'vo matni</label>
+        <textarea id="claim-text" maxlength="20000" placeholder="Tekshirmoqchi bo‘lgan xabar yoki da’voni kiriting..."></textarea>
+        <label class="upload" for="text-file">
+          TXT fayl (ixtiyoriy)
+          <input id="text-file" type="file" accept=".txt,text/plain">
+        </label>
+
+        <details class="connection-settings">
+          <summary>Server ulanishi va kirish kodi</summary>
+          <div class="connection-grid">
+            <label for="api-url">
+              Backend URL
+              <input id="api-url" type="url" autocomplete="url" placeholder="https://sizning-xizmatingiz.onrender.com">
+            </label>
+            <label for="access-code">
+              Backend kirish kodi
+              <input id="access-code" type="password" autocomplete="current-password" placeholder="Server egasi bergan kod">
+            </label>
+          </div>
+          <p class="hint">Gemini va Tavily kalitlari HTML’da emas, himoyalangan backendda saqlanadi. Kirish kodi ushbu brauzerda saqlanmaydi.</p>
+        </details>
+
+        <button class="primary" type="submit">Manbalar bilan tekshirish</button>
+        <p id="error-message" class="message" role="alert" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section id="process-panel" class="panel process" aria-live="polite" hidden>
+      <p id="process-title" class="process-title">Tekshiruv bajarilmoqda</p>
+      <ol id="process-list" class="process-list"></ol>
+    </section>
+
+    <section id="results" class="results" hidden aria-live="polite">
+      <h2>Umumiy hisob</h2>
+      <div id="summary" class="panel summary"></div>
+      <div id="result-cards"></div>
+      <div class="download-row">
+        <button id="download-report" class="secondary" type="button">JSON hisobotni yuklab olish</button>
+      </div>
+    </section>
+
+    <footer class="footer-warning">
+      Sun'iy intellekt ham adashadi. Manbalar va xulosalar mukammal kafolat emas.
+      Muhim qarorlar uchun havolalarni ochib, asl kontekstni o'zingiz tekshiring.
+    </footer>
+  </main>
+
+  <script>
+    "use strict";
+
+    const PROCESS_STEPS = [
+      "Da'volar ajratilmoqda",
+      "Manbalar qidirilmoqda",
+      "Xulosa chiqarilmoqda",
+      "Iqtiboslar tekshirilmoqda"
+    ];
+    const VERDICTS = {
+      TRUE: { label: "TO‘G‘RI", icon: "✓", className: "verdict-true" },
+      FALSE: { label: "NOTO‘G‘RI", icon: "✕", className: "verdict-false" },
+      PARTIAL: { label: "QISMAN TO‘G‘RI", icon: "◐", className: "verdict-partial" },
+      UNVERIFIABLE: { label: "TASDIQLAB BO‘LMADI", icon: "?", className: "verdict-unknown" }
+    };
+    const apiUrlInput = document.getElementById("api-url");
+
+    function normalizeText(value) {
+      return String(value)
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(/\u00df/g, "ss")
+        .replace(/\u03c2/g, "\u03c3")
+        .trim()
+        .split(/\s+/u)
+        .join(" ");
+    }
+
+    function normalizedWithOffsets(text) {
+      const parts = [];
+      const offsets = [];
+      let previousEnd = 0;
+      for (const match of text.matchAll(/\S+/gu)) {
+        const token = match[0];
+        const normalized = Array.from(normalizeText(token));
+        if (!normalized.length) continue;
+        const start = match.index;
+        const end = start + token.length;
+        if (parts.length) {
+          parts.push(" ");
+          offsets.push([previousEnd, start]);
+        }
+        const rawChars = Array.from(token);
+        const rawOffsets = [];
+        let rawPosition = start;
+        for (const character of rawChars) {
+          rawOffsets.push([rawPosition, rawPosition + character.length]);
+          rawPosition += character.length;
+        }
+        for (let index = 0; index < normalized.length; index += 1) {
+          const rawStart = Math.floor(index * rawChars.length / normalized.length);
+          const rawEnd = Math.max(
+            rawStart + 1,
+            Math.ceil((index + 1) * rawChars.length / normalized.length)
+          );
+          parts.push(normalized[index]);
+          offsets.push([
+            rawOffsets[rawStart][0],
+            rawOffsets[Math.min(rawEnd, rawOffsets.length) - 1][1]
+          ]);
+        }
+        previousEnd = end;
+      }
+      return { normalized: parts.join(""), offsets };
+    }
+
+    function quoteSpan(text, quote) {
+      const normalizedQuote = Array.from(normalizeText(quote));
+      if (!normalizedQuote.length) return null;
+      const result = normalizedWithOffsets(text);
+      const needle = normalizedQuote.join("");
+      const position = result.normalized.indexOf(needle);
+      if (position < 0) return null;
+      const characterPosition = Array.from(result.normalized.slice(0, position)).length;
+      const lastPosition = characterPosition + normalizedQuote.length - 1;
+      if (!result.offsets[characterPosition] || !result.offsets[lastPosition]) return null;
+      return [
+        result.offsets[characterPosition][0],
+        result.offsets[lastPosition][1]
+      ];
+    }
+
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = String(text);
+      return node;
+    }
+
+    function safeHttpUrl(value) {
+      try {
+        const url = new URL(String(value));
+        if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+      } catch (_) {
+        return null;
+      }
+      return null;
+    }
+
+    function appendExcerpt(container, content, quotes) {
+      const matches = quotes
+        .map((quote) => quoteSpan(content, quote))
+        .filter((span) => span !== null);
+      let start = 0;
+      let end = Math.min(content.length, 600);
+      let visible = [];
+      if (matches.length) {
+        const first = matches.reduce((left, right) => left[0] <= right[0] ? left : right);
+        start = Math.max(0, first[0] - 300);
+        end = Math.min(content.length, first[1] + 300);
+        visible = matches
+          .filter((span) => span[0] >= start && span[1] <= end)
+          .sort((left, right) => left[0] - right[0]);
+      }
+      if (start > 0) container.append(document.createTextNode("…"));
+      let cursor = start;
+      for (const span of visible) {
+        if (span[0] < cursor) continue;
+        container.append(document.createTextNode(content.slice(cursor, span[0])));
+        const mark = element("mark", "", content.slice(span[0], span[1]));
+        container.append(mark);
+        cursor = span[1];
+      }
+      container.append(document.createTextNode(content.slice(cursor, end)));
+      if (end < content.length) container.append(document.createTextNode("…"));
+    }
+
+    function protectionStatus(result, evidence, sources) {
+      const sourcesById = new Map(sources.map((source) => [String(source.id), source]));
+      const sourceIdsExist = evidence.length > 0 &&
+        evidence.every((item) => sourcesById.has(String(item.source_id)));
+      const quotesExist = evidence.length > 0 && evidence.every((item) => {
+        const source = sourcesById.get(String(item.source_id));
+        return source && normalizeText(String(item.quote || "")) &&
+          normalizeText(String(source.content || ""))
+            .includes(normalizeText(String(item.quote || "")));
+      });
+      const issues = Array.isArray(result.hallucination_issues)
+        ? result.hallucination_issues
+        : [];
+      const verdictMatches = !result.hallucination_flag &&
+        !issues.some((issue) => String(issue).toLowerCase().includes("verdict"));
+      return [
+        ["Iqtibos manba matnida topildi", quotesExist],
+        ["Manba raqami mavjud", sourceIdsExist],
+        ["Xulosa dalilga mos", verdictMatches]
+      ];
+    }
+
+    function renderClaimPanel(result, evidence, sources) {
+      const panel = element("section", "panel result-panel");
+      panel.append(element("span", "panel-kicker", "Da’vo"));
+      panel.append(element("p", "claim-copy", result.claim || ""));
+
+      const verdict = VERDICTS[result.verdict] || VERDICTS.UNVERIFIABLE;
+      const pill = element("span", `verdict-pill ${verdict.className}`);
+      pill.append(document.createTextNode(`${verdict.icon} ${verdict.label}`));
+      panel.append(pill);
+
+      if (result.verdict === "UNVERIFIABLE" || !VERDICTS[result.verdict]) {
+        panel.append(element("p", "insufficient", "Yetarli dalil yo‘q"));
+      } else {
+        const numericConfidence = Number(result.confidence);
+        const confidence = Number.isFinite(numericConfidence)
+          ? Math.max(0, Math.min(1, numericConfidence))
+          : 0;
+        const progress = element("progress", `confidence-bar confidence-${verdict.className.replace("verdict-", "")}`);
+        progress.max = 100;
+        progress.value = Math.round(confidence * 100);
+        panel.append(progress);
+        panel.append(element("p", "confidence-label", `Ishonch ${Math.round(confidence * 100)}%`));
+      }
+
+      if (result.reasoning) panel.append(element("p", "reasoning", result.reasoning));
+      panel.append(element("span", "panel-kicker", "Himoya tekshiruvi"));
+      const checks = element("ul", "protection-list");
+      for (const [label, passed] of protectionStatus(result, evidence, sources)) {
+        checks.append(element("li", passed ? "protection-ok" : "protection-fail",
+          `${passed ? "✓" : "✗"} ${label}`));
+      }
+      panel.append(checks);
+      return panel;
+    }
+
+    function renderSourcePanel(evidence, sources) {
+      const panel = element("section", "panel result-panel");
+      panel.append(element("span", "panel-kicker", "Manba matni, iqtibos ajratilgan"));
+      if (!sources.length) {
+        panel.append(element("p", "source-empty", "Ushbu da’vo uchun manba topilmadi."));
+        return panel;
+      }
+
+      const tabs = element("div", "source-tabs");
+      tabs.setAttribute("role", "tablist");
+      const detail = element("div", "");
+      let selectedIndex = 0;
+
+      function showSource(index) {
+        selectedIndex = index;
+        const source = sources[index];
+        const sourceId = String(source.id);
+        const sourceEvidence = evidence.filter(
+          (item) => String(item.source_id) === sourceId
+        );
+        const quotes = sourceEvidence.map((item) => String(item.quote || ""));
+        const title = String(source.title || "Manba sarlavhasi berilmagan");
+        const url = String(source.url || "");
+        const safeUrl = safeHttpUrl(url);
+        const heading = element("div", "source-heading");
+        const headingInfo = element("div", "");
+        if (safeUrl) {
+          const link = element("a", "source-name", title);
+          link.href = safeUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          headingInfo.append(link);
+        } else {
+          headingInfo.append(element("span", "source-name", title));
+        }
+        if (url) headingInfo.append(element("div", "source-url", url));
+        heading.append(headingInfo);
+        if (sourceEvidence.some((item) => item.stance === "contradicts")) {
+          heading.append(element("span", "stance-badge", "zid"));
+        }
+
+        const copy = element("div", "source-copy");
+        appendExcerpt(copy, String(source.content || ""), quotes);
+        detail.replaceChildren(heading, copy);
+        if (safeUrl) {
+          const fullLink = element("a", "full-source-link", "To‘liq manbani ochish");
+          fullLink.href = safeUrl;
+          fullLink.target = "_blank";
+          fullLink.rel = "noopener noreferrer";
+          detail.append(fullLink);
+        }
+        Array.from(tabs.children).forEach((tab, tabIndex) => {
+          tab.setAttribute("aria-selected", String(tabIndex === selectedIndex));
+          tab.setAttribute("tabindex", tabIndex === selectedIndex ? "0" : "-1");
+        });
+      }
+
+      sources.forEach((source, index) => {
+        const title = String(source.title || "Manba");
+        const tab = element("button", "tab", `[${source.id ?? "?"}] ${title}`);
+        tab.type = "button";
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", String(index === 0));
+        tab.setAttribute("tabindex", index === 0 ? "0" : "-1");
+        tab.addEventListener("click", () => showSource(index));
+        tab.addEventListener("keydown", (event) => {
+          if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+            event.preventDefault();
+            const direction = event.key === "ArrowRight" ? 1 : -1;
+            const next = (index + direction + sources.length) % sources.length;
+            tabs.children[next].focus();
+            showSource(next);
+          }
+        });
+        tabs.append(tab);
+      });
+      panel.append(tabs, detail);
+      showSource(0);
+      return panel;
+    }
+
+    function renderResultCard(result, index) {
+      const card = element("article", "result-card");
+      const evidence = Array.isArray(result.evidence)
+        ? result.evidence.filter((item) => item && typeof item === "object")
+        : [];
+      const sources = Array.isArray(result.sources)
+        ? result.sources.filter((item) => item && typeof item === "object")
+        : [];
+
+      if (result.hallucination_flag) {
+        const warning = element("div", "hallucination-warning");
+        warning.append(document.createTextNode(
+          "Iqtibos manbada topilmadi. Xulosa tasdiqlanmagan sifatida belgilandi."
+        ));
+        const original = VERDICTS[result.original_verdict] || {
+          label: String(result.original_verdict || "noma’lum")
+        };
+        warning.append(element(
+          "span",
+          "original-verdict",
+          `Model dastlab: ${original.label} degan edi`
+        ));
+        card.append(warning);
+      }
+
+      const layout = element("div", "result-layout");
+      layout.append(
+        renderClaimPanel(result, evidence, sources),
+        renderSourcePanel(evidence, sources)
+      );
+      card.append(layout);
+      return card;
+    }
+
+    function renderReport(report) {
+      const claims = Array.isArray(report.claims)
+        ? report.claims.filter((item) => item && typeof item === "object")
+        : [];
+      const count = (verdict) => claims.filter((item) => item.verdict === verdict).length;
+      const summary = document.getElementById("summary");
+      summary.replaceChildren();
+      const metrics = [
+        ["Da’volar", String(claims.length)],
+        ["To‘g‘ri", String(count("TRUE"))],
+        ["Noto‘g‘ri", String(count("FALSE"))],
+        ["Qisman / aniqlanmadi", `${count("PARTIAL")} / ${count("UNVERIFIABLE")}`]
+      ];
+      for (const [label, value] of metrics) {
+        const metric = element("div", "metric");
+        metric.append(element("span", "metric-label", label));
+        metric.append(element("span", "metric-value", value));
+        summary.append(metric);
+      }
+      const cards = document.getElementById("result-cards");
+      cards.replaceChildren();
+      if (!claims.length) {
+        cards.append(element("p", "source-empty", "Tekshiriladigan faktik da’vo topilmadi."));
+      }
+      claims.forEach((claim, index) => cards.append(renderResultCard(claim, index)));
+      document.getElementById("results").hidden = false;
+      document.getElementById("download-report").onclick = () => {
+        const file = new Blob([JSON.stringify(report, null, 2)], {
+          type: "application/json;charset=utf-8"
+        });
+        const url = URL.createObjectURL(file);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "fact-check-report.json";
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
+
+    function showProcess() {
+      const panel = document.getElementById("process-panel");
+      const list = document.getElementById("process-list");
+      list.replaceChildren();
+      for (const step of PROCESS_STEPS) list.append(element("li", "", step));
+      document.getElementById("process-title").textContent = "Tekshiruv bajarilmoqda";
+      panel.hidden = false;
+    }
+
+    function completeProcess() {
+      document.getElementById("process-title").textContent = "Tekshiruv yakunlandi";
+      document.querySelectorAll("#process-list li").forEach((item) => item.classList.add("done"));
+    }
+
+    document.getElementById("check-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const error = document.getElementById("error-message");
+      error.textContent = "";
+      document.getElementById("results").hidden = true;
+
+      let text = document.getElementById("claim-text").value;
+      const file = document.getElementById("text-file").files[0];
+      if (file) {
+        try {
+          text = await file.text();
+        } catch (_) {
+          error.textContent = "TXT faylni o‘qib bo‘lmadi.";
+          return;
+        }
+      }
+      if (!text.trim()) {
+        error.textContent = "Avval matn kiriting yoki fayl tanlang";
+        return;
+      }
+
+      const apiBase = apiUrlInput.value.trim().replace(/\/+$/, "");
+      const accessCode = document.getElementById("access-code").value;
+      if (!apiBase || !accessCode) {
+        error.textContent = "Backend URL va kirish kodini kiriting.";
+        document.querySelector(".connection-settings").open = true;
+        return;
+      }
+      try {
+        const parsedUrl = new URL(apiBase);
+        if (parsedUrl.protocol !== "https:" && parsedUrl.hostname !== "localhost" &&
+            parsedUrl.hostname !== "127.0.0.1") {
+          throw new Error("Backend URL HTTPS bo‘lishi kerak.");
+        }
+      } catch (exception) {
+        error.textContent = exception.message || "Backend URL noto‘g‘ri.";
+        document.querySelector(".connection-settings").open = true;
+        return;
+      }
+
+      document.getElementById("check-form").querySelector(".primary").disabled = true;
+      showProcess();
+      try {
+        const response = await fetch(`${apiBase}/api/check`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Access-Code": accessCode
+          },
+          body: JSON.stringify({ text })
+        });
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.detail || `Server xatosi (${response.status}).`);
+        }
+        completeProcess();
+        renderReport(payload);
+      } catch (exception) {
+        document.getElementById("process-title").textContent = "Tekshiruv bajarilmadi";
+        error.textContent = exception.message ||
+          "Backend bilan aloqa bo‘lmadi. URL, kirish kodi va server holatini tekshiring.";
+      } finally {
+        document.getElementById("check-form").querySelector(".primary").disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

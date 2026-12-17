@@ -1,0 +1,8 @@
+google-genai
+tavily-python
+python-dotenv
+streamlit
+fastapi>=0.110,<1
+uvicorn[standard]>=0.23,<1
+httpx>=0.24,<1
+pytest
